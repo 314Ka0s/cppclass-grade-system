@@ -1,2 +1,2 @@
-CPP CPlusPlus
-MATH Math
+CPP CPlusPlus 4
+MATH Math 2

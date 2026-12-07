@@ -12,6 +12,7 @@ struct Account {
     std::string username;
     std::string password;
     Role role;
+    bool enabled = true;
 };//账号结构体 用户名加密码加角色
 
 class Student {
@@ -39,4 +40,5 @@ struct ClassInfo {
 struct CourseInfo {
     std::string course_id;
     std::string course_name;
+    double credits = 0.0;
 };

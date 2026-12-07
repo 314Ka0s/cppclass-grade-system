@@ -4,10 +4,11 @@
 #include <ctime>//处理日期和时间工具
 #include <iomanip>//提供控制输出格式工具
 #include <limits>
+#include <cmath>
 
 using namespace std;
 
-bool DataStore::loadAccounts(const string& filename, vector<Account>& accounts) const {
+bool DataStore::loadAccounts(const string& filename,vector<Account>& accounts) const {
     
     ifstream input(filename);
     if (!input) {
@@ -21,14 +22,27 @@ bool DataStore::loadAccounts(const string& filename, vector<Account>& accounts) 
         istringstream row(line);
         Account account{};
         string role_text;
+        string status_text;
         string extra;
 
         if (!(row >> account.username)) {
             continue; // 跳过空行
         }
 
-        if (!(row >> account.password >> role_text) || (row >> extra)) {
+        if (!(row >> account.password >> role_text)) {
             return false;
+        }
+
+        if (row >> status_text) {
+            if (status_text == "disabled") {
+                account.enabled = false;
+            } else if (status_text != "enabled") {
+                return false;
+            }
+
+            if (row >> extra) {
+                return false;
+            }
         }
 
         if (role_text == "student") {
@@ -52,6 +66,34 @@ bool DataStore::loadAccounts(const string& filename, vector<Account>& accounts) 
     return true;
 }
 
+bool DataStore::loadAccountUsernames(const string& filename,vector<string>& usernames) const {
+    ifstream input(filename);
+    if (!input) {
+        return false;
+    }
+
+    vector<string> loaded_usernames;
+    string line;
+    while (getline(input, line)) {
+        istringstream row(line);
+        string username;
+        string extra;
+        if (!(row >> username)) {
+            continue;
+        }
+        if (row >> extra) {
+            return false;
+        }
+        loaded_usernames.push_back(username);
+    }
+
+    if (input.bad() || loaded_usernames.empty()) {
+        return false;
+    }
+    usernames = loaded_usernames;
+    return true;
+}
+
 bool DataStore::appendLoginRecord(const string& username) const {
 
     time_t now = time(nullptr);
@@ -71,6 +113,126 @@ bool DataStore::appendLoginRecord(const string& username) const {
 
     output.close();
     return !output.fail();
+}
+
+static string cleanOperationLogField(string field) {
+    for (char& character : field) {
+        if (character == '\t' || character == '\r' || character == '\n') {
+            character = ' ';
+        }
+    }
+    return field;
+}
+
+static string formatOperationLog(const string& username, Role role,
+const string& operation, const string& details) {
+    
+    time_t now = time(nullptr);
+    const tm* operation_time = localtime(&now);
+    if (operation_time == nullptr) {
+        return {};
+    }
+
+    string role_name;
+    switch (role) {
+        case Role::Student:
+            role_name = "student";
+            break;
+        case Role::Teacher:
+            role_name = "teacher";
+            break;
+        case Role::Admin:
+            role_name = "admin";
+            break;
+    }
+
+    ostringstream record;
+    record << put_time(operation_time, "%Y-%m-%d %H:%M:%S") << '\t'
+           << cleanOperationLogField(username) << '\t'
+           << role_name << '\t'
+           << cleanOperationLogField(operation) << '\t'
+           << cleanOperationLogField(details) << '\n';
+    return record.str();
+}
+
+bool DataStore::appendOperationLog(const string& username,Role role,const string& operation,const string& details) const {
+
+    string record = formatOperationLog(username, role, operation, details);
+    if (record.empty()) {
+        return false;
+    }
+
+    ofstream output("data/operations.log", ios::app);
+    if (!output) {
+        return false;
+    }
+
+    output << record;
+    output.close();
+    return !output.fail();
+}
+
+bool DataStore::loadOperationLogs(const string& keyword,vector<string>& records) const {
+    const filesystem::path filename = "data/operations.log";
+    error_code error;
+    bool exists = filesystem::exists(filename, error);
+    if (error) {
+        return false;
+    }
+    if (!exists) {
+        records.clear();
+        return true;
+    }
+    if (!filesystem::is_regular_file(filename, error)) {
+        return false;
+    }
+
+    ifstream input(filename);
+    if (!input) {
+        return false;
+    }
+    vector<string> matching_records;
+    string line;
+    while (getline(input, line)) {
+        if (!line.empty() && line.find(keyword) != string::npos) {
+            matching_records.push_back(line);
+        }
+    }
+    if (input.bad()) {
+        return false;
+    }
+    records = matching_records;
+    return true;
+}
+
+bool DataStore::clearOperationLogs(const string& username) const {
+    const string record = formatOperationLog(username, Role::Admin, "CLEAR_OPERATION_LOGS",
+                                             "Cleared operation log");
+    if (record.empty()) {
+        return false;
+    }
+
+    const filesystem::path filename = "data/operations.log";
+    const filesystem::path staging_folder = "data/operation-log-clear.tmp";
+    error_code error;
+    if (!filesystem::create_directory(staging_folder, error)) {
+        return false;
+    }
+
+    const filesystem::path temporary = staging_folder / "operations.log";
+    ofstream output(temporary);
+    output << record;
+    output.close();
+
+    bool replaced = false;
+    if (output) {
+        filesystem::rename(temporary, filename, error);
+        replaced = !error;
+    }
+
+    filesystem::remove(temporary, error);
+    filesystem::remove(staging_folder, error);
+    return replaced;
 }
 
 bool DataStore::loadLoginRecords(const string& username,vector<string>& records) const {
@@ -138,7 +300,7 @@ bool readTeacherClassAssignments(vector<TeacherClassAssignment>& assignments) {
 
 }
 
-bool DataStore::loadTeacherClasses(const string& username, vector<string>& class_ids) const {
+bool DataStore::loadTeacherClasses(const string& username,vector<string>& class_ids) const {
 
     vector<TeacherClassAssignment> assignments;
     if (!readTeacherClassAssignments(assignments)) {
@@ -240,7 +402,7 @@ bool DataStore::saveStudents(const vector<Student>& students) const {
     return false;
 }
 
-bool DataStore::loadGrades(const string& filename, vector<Grade>& grades) const {
+bool DataStore::loadGrades(const string& filename,vector<Grade>& grades) const {
     ifstream input(filename);
     if (!input) {
         return false;
@@ -328,7 +490,8 @@ bool DataStore::saveAccounts(const vector<Account>& accounts) const {
 
         output << account.username << ' '
                << account.password << ' '
-               << role_text << '\n';
+               << role_text << ' '
+               << (account.enabled ? "enabled" : "disabled") << '\n';
     }
 
     output.close();
@@ -426,8 +589,16 @@ bool DataStore::loadCourses(vector<CourseInfo>& courses) const {
             continue;
         }
 
-        if (!(row >> course.course_name) || (row >> extra)) {
+        if (!(row >> course.course_name)) {
             return false;
+        }
+
+        row >> ws;
+        if (!row.eof()) {
+            if (!(row >> course.credits) || !isfinite(course.credits) ||
+                course.credits <= 0.0 || (row >> extra)) {
+                return false;
+            }
         }
 
         loaded_courses.push_back(course);
@@ -450,8 +621,13 @@ bool DataStore::saveCourses(const vector<CourseInfo>& courses) const {
         return false;
     }
 
+    output << setprecision(numeric_limits<double>::max_digits10);
     for (const CourseInfo& course : courses) {
-        output << course.course_id << ' ' << course.course_name << '\n';
+        output << course.course_id << ' ' << course.course_name;
+        if (course.credits > 0.0) {
+            output << ' ' << course.credits;
+        }
+        output << '\n';
     }
 
     output.close();

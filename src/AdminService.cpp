@@ -1,11 +1,12 @@
 #include "AdminService.h"
 
+#include <cmath>
+#include <fstream>
+
 using namespace std;
 
 
-bool AdminService::addStudent(const DataStore& store,
-                              const Student& new_student,
-                              string& error_message) const {
+bool AdminService::addStudent(const DataStore& store, const Student& new_student,string& error_message) const {
 
     const string whitespace = " \t\r\n\v\f";
     const string fields[] = {
@@ -83,9 +84,7 @@ bool AdminService::addStudent(const DataStore& store,
     return true;
 }
 
-bool AdminService::editStudent(const DataStore& store,
-                               const Student& changes,
-                               string& error_message) const {
+bool AdminService::editStudent(const DataStore& store, const Student& changes,string& error_message) const {
                                 
     const string whitespace = " \t\r\n\v\f";
     const string fields[] = {
@@ -158,9 +157,7 @@ bool AdminService::editStudent(const DataStore& store,
     return false;
 }
 
-bool AdminService::deleteStudent(const DataStore& store,
-                                 const string& student_id,
-                                 string& error_message) const {
+bool AdminService::deleteStudent(const DataStore& store, const string& student_id,string& error_message) const {
     vector<Student> students;
     if (!store.loadStudents("data/students.txt", students)) {
         error_message = "Could not load student profiles.";
@@ -231,10 +228,7 @@ bool AdminService::addClass(const DataStore& store, const ClassInfo& new_class,s
     return true;
 }
 
-bool AdminService::renameClass(const DataStore& store,
-                               const string& class_id,
-                               const string& new_name,
-                               string& error_message) const {
+bool AdminService::renameClass(const DataStore& store, const string& class_id,const string& new_name,string& error_message) const {
 
     if (new_name.empty() || new_name.find_first_of(" \t\r\n\v\f") != string::npos) {
         error_message = "Enter a class name without spaces.";
@@ -265,9 +259,7 @@ bool AdminService::renameClass(const DataStore& store,
     return false;
 }
 
-bool AdminService::deleteClass(const DataStore& store,
-                              const string& class_id,
-                              string& error_message) const {
+bool AdminService::deleteClass(const DataStore& store, const string& class_id,string& error_message) const {
 
     vector<ClassInfo> classes;
     if (!store.loadClasses(classes)) {
@@ -316,9 +308,11 @@ bool AdminService::deleteClass(const DataStore& store,
     return false;
 }
 
-bool AdminService::addCourse(const DataStore& store,
-                             const CourseInfo& new_course,
-                             string& error_message) const {
+static bool validCourseCredits(double credits) {
+    return isfinite(credits) && credits > 0.0;
+}
+
+bool AdminService::addCourse(const DataStore& store, const CourseInfo& new_course,string& error_message) const {
 
     const string whitespace = " \t\r\n\v\f";
 
@@ -326,6 +320,11 @@ bool AdminService::addCourse(const DataStore& store,
         new_course.course_id.find_first_of(whitespace) != string::npos ||
         new_course.course_name.find_first_of(whitespace) != string::npos) {
         error_message = "Enter a course ID and name without spaces.";
+        return false;
+    }
+
+    if (!validCourseCredits(new_course.credits)) {
+        error_message = "Credits must be a finite positive number.";
         return false;
     }
 
@@ -351,13 +350,18 @@ bool AdminService::addCourse(const DataStore& store,
     return true;
 }
 
-bool AdminService::renameCourse(const DataStore& store,
-                                const string& course_id,
-                                const string& new_name,
-                                string& error_message) const {
-    if (new_name.empty() ||
-        new_name.find_first_of(" \t\r\n\v\f") != string::npos) {
+bool AdminService::editCourse(const DataStore& store, const CourseInfo& changes,string& error_message) const {
+    
+    if (changes.course_name.find_first_of(" \t\r\n\v\f") != string::npos) {
         error_message = "Enter a course name without spaces.";
+        return false;
+    }
+    if (changes.credits != 0.0 && !validCourseCredits(changes.credits)) {
+        error_message = "Credits must be a finite positive number.";
+        return false;
+    }
+    if (changes.course_name.empty() && changes.credits == 0.0) {
+        error_message = "No course changes entered.";
         return false;
     }
 
@@ -368,14 +372,18 @@ bool AdminService::renameCourse(const DataStore& store,
     }
 
     for (CourseInfo& course : courses) {
-        if (course.course_id == course_id) {
-            course.course_name = new_name;
+        if (course.course_id == changes.course_id) {
+            if (!changes.course_name.empty()) {
+                course.course_name = changes.course_name;
+            }
+            if (changes.credits > 0.0) {
+                course.credits = changes.credits;
+            }
 
             if (!store.saveCourses(courses)) {
                 error_message = "Could not save courses.";
                 return false;
             }
-
             return true;
         }
     }
@@ -384,9 +392,7 @@ bool AdminService::renameCourse(const DataStore& store,
     return false;
 }
 
-bool AdminService::deleteCourse(const DataStore& store,
-                                const string& course_id,
-                                string& error_message) const {
+bool AdminService::deleteCourse(const DataStore& store, const string& course_id,string& error_message) const {
     vector<CourseInfo> courses;
     if (!store.loadCourses(courses)) {
         error_message = "Could not load courses.";
@@ -422,4 +428,294 @@ bool AdminService::deleteCourse(const DataStore& store,
 
     error_message = "Course ID not found.";
     return false;
+}
+
+static size_t findAccountIndex(const vector<Account>& accounts, const string& username,string& error_message) {
+
+    size_t account_index = accounts.size();
+
+    for (size_t i = 0; i < accounts.size(); ++i) {
+        if (accounts[i].username != username) {
+            continue;
+        }
+        if (account_index != accounts.size()) {
+            error_message = "Multiple accounts found for this username.";
+            return accounts.size();
+        }
+        account_index = i;
+    }
+
+    if (account_index == accounts.size()) {
+        error_message = "Account not found.";
+    }
+    return account_index;
+}
+
+bool AdminService::disableAccount(const DataStore& store, const string& username,string& error_message) const {
+    vector<Account> accounts;
+    if (!store.loadAccounts("data/accounts.txt", accounts)) {
+        error_message = "Could not load accounts.";
+        return false;
+    }
+
+    const size_t account_index = findAccountIndex(accounts, username, error_message);
+    if (account_index == accounts.size()) {
+        return false;
+    }
+
+    Account& account = accounts[account_index];
+    if (account.role != Role::Student && account.role != Role::Teacher) {
+        error_message = "Only student and teacher accounts can be disabled.";
+        return false;
+    }
+    if (!account.enabled) {
+        error_message = "Account is already disabled.";
+        return false;
+    }
+
+    account.enabled = false;
+    if (!store.saveAccounts(accounts)) {
+        error_message = "Could not save accounts.";
+        return false;
+    }
+    return true;
+}
+
+bool AdminService::resetPassword(const DataStore& store, const string& username,const string& new_password,string& error_message) const {
+    if (new_password.empty() ||
+        new_password.find_first_of(" \t\r\n\v\f") != string::npos) {
+        error_message = "Use a non-empty password without spaces.";
+        return false;
+    }
+
+    vector<Account> accounts;
+    if (!store.loadAccounts("data/accounts.txt", accounts)) {
+        error_message = "Could not load accounts.";
+        return false;
+    }
+
+    const size_t account_index = findAccountIndex(accounts, username, error_message);
+    if (account_index == accounts.size()) {
+        return false;
+    }
+
+    accounts[account_index].password = new_password;
+    if (!store.saveAccounts(accounts)) {
+        error_message = "Could not save accounts.";
+        return false;
+    }
+    return true;
+}
+
+bool AdminService::addAccountsFromFile(const DataStore& store, const string& filename,string& error_message) const {
+
+    vector<Account> new_accounts;
+    if (!store.loadAccounts(filename, new_accounts)) {
+        error_message = "Could not read the account list. Check the file path and format.";
+        return false;
+    }
+
+    vector<Account> accounts;
+    if (!store.loadAccounts("data/accounts.txt", accounts)) {
+        error_message = "Could not load current accounts.";
+        return false;
+    }
+
+    for (const Account& new_account : new_accounts) {
+        if (new_account.role != Role::Student && new_account.role != Role::Teacher) {
+            error_message = "Only student and teacher accounts can be added.";
+            return false;
+        }
+
+        for (const Account& account : accounts) {
+            if (account.username == new_account.username) {
+                error_message = "Duplicate username: " + new_account.username;
+                return false;
+            }
+        }
+
+        accounts.push_back(new_account);
+    }
+
+    if (!store.saveAccounts(accounts)) {
+        error_message = "Could not save accounts.";
+        return false;
+    }
+    return true;
+}
+
+bool AdminService::deleteAccountsFromFile(const DataStore& store, const string& filename,string& error_message) const {
+    vector<string> usernames;
+    if (!store.loadAccountUsernames(filename, usernames)) {
+        error_message = "Could not read the username list. Use one username per line.";
+        return false;
+    }
+
+    vector<Account> accounts;
+    if (!store.loadAccounts("data/accounts.txt", accounts)) {
+        error_message = "Could not load current accounts.";
+        return false;
+    }
+
+    vector<Student> students;
+    if (!store.loadStudents("data/students.txt", students)) {
+        error_message = "Could not check student profiles.";
+        return false;
+    }
+
+    for (const string& username : usernames) {
+        const size_t account_index = findAccountIndex(accounts, username, error_message);
+        if (account_index == accounts.size()) {
+            error_message = username + ": " + error_message;
+            return false;
+        }
+        if (accounts[account_index].role == Role::Admin) {
+            error_message = "Cannot delete an administrator account: " + username;
+            return false;
+        }
+
+        for (const Student& student : students) {
+            if (student.username == username) {
+                error_message = "Student profile still linked to account: " + username;
+                return false;
+            }
+        }
+
+        vector<string> class_ids;
+        if (!store.loadTeacherClasses(username, class_ids)) {
+            error_message = "Could not check teacher class assignments.";
+            return false;
+        }
+        if (!class_ids.empty()) {
+            error_message = "Teacher class assignment still linked to account: " + username;
+            return false;
+        }
+
+        accounts.erase(accounts.begin() + account_index);
+    }
+
+    if (!store.saveAccounts(accounts)) {
+        error_message = "Could not save accounts.";
+        return false;
+    }
+    return true;
+}
+
+bool AdminService::disableAccountsFromFile(const DataStore& store, const string& filename,string& error_message) const {
+    vector<string> usernames;
+    if (!store.loadAccountUsernames(filename, usernames)) {
+        error_message = "Could not read the username list. Use one username per line.";
+        return false;
+    }
+
+    vector<Account> accounts;
+    if (!store.loadAccounts("data/accounts.txt", accounts)) {
+        error_message = "Could not load current accounts.";
+        return false;
+    }
+
+    for (const string& username : usernames) {
+        const size_t account_index = findAccountIndex(accounts, username, error_message);
+        if (account_index == accounts.size()) {
+            error_message = username + ": " + error_message;
+            return false;
+        }
+
+        Account& account = accounts[account_index];
+        if (account.role != Role::Student && account.role != Role::Teacher) {
+            error_message = "Only student and teacher accounts can be disabled: " + username;
+            return false;
+        }
+
+        account.enabled = false;
+    }
+
+    if (!store.saveAccounts(accounts)) {
+        error_message = "Could not save accounts.";
+        return false;
+    }
+    return true;
+}
+
+static bool canManageOperationLogs(const DataStore& store, const string& actor, string& error_message) {
+    vector<Account> accounts;
+    if (!store.loadAccounts("data/accounts.txt", accounts)) {
+        error_message = "Could not verify administrator access.";
+        return false;
+    }
+    size_t index = findAccountIndex(accounts, actor, error_message);
+    if (index == accounts.size() || accounts[index].role != Role::Admin || !accounts[index].enabled) {
+        error_message = "Only an enabled administrator can manage operation logs.";
+        return false;
+    }
+    return true;
+}
+
+bool AdminService::searchOperationLogs(const DataStore& store, const string& actor,const string& keyword,vector<string>& records,string& error_message) const {
+    if (!canManageOperationLogs(store, actor, error_message)) {
+        return false;
+    }
+    if (!store.loadOperationLogs(keyword, records)) {
+        error_message = "Could not read operation logs.";
+        return false;
+    }
+    return true;
+}
+
+bool AdminService::exportOperationLogs(const DataStore& store, const string& actor,const string& keyword,string& report_path,string& error_message) const {
+    vector<string> records;
+    if (!searchOperationLogs(store, actor, keyword, records, error_message)) {
+        return false;
+    }
+    if (records.empty()) {
+        error_message = "No matching operation logs.";
+        return false;
+    }
+
+    const filesystem::path export_folder = "exports/admin";
+    error_code error;
+    filesystem::create_directories(export_folder, error);
+    if (error) {
+        error_message = "Could not create the export folder.";
+        return false;
+    }
+
+    int report_number = 1;
+    filesystem::path report_folder = export_folder / "logs_1";
+    while (!filesystem::create_directory(report_folder, error)) {
+        if (error) {
+            error_message = "Could not create a log report folder.";
+            return false;
+        }
+        ++report_number;
+        report_folder = export_folder / ("logs_" + to_string(report_number));
+    }
+
+    const filesystem::path filename = report_folder / "operations.txt";
+    ofstream output(filename);
+    output << "Time\tUsername\tRole\tOperation\tDetails\n";
+    for (const string& record : records) {
+        output << record << '\n';
+    }
+    output.close();
+    if (!output) {
+        filesystem::remove(filename, error);
+        filesystem::remove(report_folder, error);
+        error_message = "Could not save the log report.";
+        return false;
+    }
+
+    report_path = filename.generic_string();
+    return true;
+}
+
+bool AdminService::clearOperationLogs(const DataStore& store, const string& actor,string& error_message) const {
+    if (!canManageOperationLogs(store, actor, error_message)) {
+        return false;
+    }
+    if (!store.clearOperationLogs(actor)) {
+        error_message = "Could not clear operation logs.";
+        return false;
+    }
+    return true;
 }
