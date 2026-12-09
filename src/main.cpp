@@ -514,7 +514,7 @@ private:
 
         while (true) {
             cout << "\n=== Student management ===\n";
-            cout << "1. Refresh  2. Reverse score order  0. Back\n";
+            cout << "1. View students in my classes\n";
             cout << "2. Search students\n";
             cout << "3. Edit a student in my classes\n";
             cout << "0. Back to teacher menu\n";
