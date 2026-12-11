@@ -42,7 +42,7 @@ public:
                         {"Old password: ", old_password, InputMode::Password},
                         {"New password (no spaces): ", new_password, InputMode::Password}
                     })) {
-                        return;
+                        break; // 取消修改密码时留在教师首页
                     }
 
                     if (auth.changePassword(username, old_password, new_password, store, error_message)) {

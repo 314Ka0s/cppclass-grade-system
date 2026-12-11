@@ -52,6 +52,15 @@ private:
     QLabel* identity;
     QLabel* menu_title;
     QLabel* result_title;
+    std::string session_user;
+    Role session_role = Role::Student;
+    QString action_key;
+    QLabel* breadcrumb;
+    QWidget* shortcuts;
+    QWidget* search_bar;
+    QLineEdit* search;
+    QLabel* table_count;
+    QVBoxLayout* footer;
     QVBoxLayout* menu_buttons;
     QVBoxLayout* artifact_buttons;
     QWidget* grade_overview;

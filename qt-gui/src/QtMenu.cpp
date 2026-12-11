@@ -1,4 +1,16 @@
 #include "QtMenu.h"
+#include "UiStyle.h"
+#include "UiTranslation.h"
+#include "TeacherService.h"
+#include <QComboBox>
+#include <QCompleter>
+#include <QGridLayout>
+#include <QClipboard>
+#include <QApplication>
+#include <QShortcut>
+#include <QRegularExpression>
+#include <cmath>
+#include <algorithm>
 
 #include <QAbstractItemView>
 #include <QColor>
@@ -54,6 +66,7 @@ static QLabel* addGradeMetric(QWidget* parent,QHBoxLayout* layout,const QString&
 
 static void styleGradeStatus(QTableWidgetItem& cell) {
     const QString status = cell.text();
+    cell.setText(GradeUi::label(status));
     if (status == "Passed") {
         cell.setForeground(QColor("#16634c"));
         cell.setBackground(QColor("#e4f6ed"));
@@ -80,42 +93,7 @@ QtMenu::QtMenu() {
     buildLoginPage();
     buildWorkspace();
 
-    setStyleSheet(R"(
-        QMainWindow, QWidget#loginPage, QWidget#workspace { background: #eff3f8; color: #1c2e41; }
-        QWidget { font-size: 14px; }
-        QFrame#loginCard, QFrame#navigation, QFrame#resultCard {
-            background: white; border: 1px solid #dbe4ef; border-radius: 12px;
-        }
-        QLabel#brand { font-size: 25px; font-weight: bold; color: #122943; }
-        QLabel#identity { color: #425973; }
-        QLabel#menuTitle { font-size: 16px; font-weight: bold; color: #294966; }
-        QLabel#resultTitle { font-size: 22px; font-weight: bold; color: #122943; }
-        QLabel#loginMessage { color: #a32a2a; }
-        QFrame#gradeMetric { background: #ecf4ff; border: 1px solid #d7e7fb; border-radius: 9px; }
-        QLabel#gradeMetricTitle { font-size: 13px; color: #3c5572; }
-        QLabel#gradeTotal, QLabel#gradeAverage, QLabel#gradeGpa, QLabel#gradeRank {
-            font-size: 25px; font-weight: bold; color: #15375b;
-        }
-        QPushButton { background: #f0f5fc; color: #203e62; border: 1px solid #d5e4f5;
-            border-radius: 7px; padding: 8px 12px; text-align: left; }
-        QPushButton:hover { background: #e1edfe; }
-        QPushButton:focus { border-color: #3973bb; }
-        QPushButton[menuAction="true"]:checked {
-            background: #245c9f; color: white; border-color: #245c9f; font-weight: bold;
-        }
-        QPushButton[menuAction="true"]:checked:focus { border-color: #102d51; }
-        QPushButton#signIn { background: #245c9f; color: white; text-align: center; }
-        QPushButton#signIn:hover { background: #18477f; }
-        QLineEdit { background: white; color: #1c2e41; border: 1px solid #b9cbdd;
-            border-radius: 6px; padding: 7px 9px; }
-        QLineEdit:focus { border-color: #3973bb; }
-        QTextEdit, QTableWidget { background: white; color: #1c2e41; border: 1px solid #dbe4ef;
-            border-radius: 6px; selection-background-color: #d4e7ff; selection-color: #132e4e; }
-        QTableWidget { alternate-background-color: #f5f8fc; }
-        QTableWidget::item { padding: 3px 8px; border-bottom: 1px solid #e4ebf3; }
-        QHeaderView::section { background: #ecf3fb; color: #214260; font-weight: bold;
-            padding: 8px; border: 0; border-bottom: 1px solid #dbe4ef; }
-    )");
+    setStyleSheet(QString::fromUtf8(GradeUi::style));
 }
 
 void QtMenu::buildLoginPage() {
@@ -124,32 +102,39 @@ void QtMenu::buildLoginPage() {
     QVBoxLayout* layout = new QVBoxLayout(login_page);
     QFrame* card = new QFrame(login_page);
     card->setObjectName("loginCard");
-    card->setFixedWidth(405);
+    card->setFixedWidth(422);
     QVBoxLayout* card_layout = new QVBoxLayout(card);
     card_layout->setContentsMargins(30, 30, 30, 30);
     card_layout->setSpacing(14);
 
-    QLabel* title = new QLabel("Student Grade Manager", card);
+    QLabel* title = new QLabel("学生成绩管理系统", card);
     title->setObjectName("brand");
+    auto* mark = new QLabel(card);
+    mark->setPixmap(GradeUi::icon("Academic records").pixmap(36,36));
+    card_layout->addWidget(mark);
     card_layout->addWidget(title);
+    auto* subtitle = new QLabel("登录后将根据账号自动进入对应工作台", card);
+    subtitle->setObjectName("subtle");
+    card_layout->addWidget(subtitle);
+    card_layout->addSpacing(8);
 
     login_username = new QLineEdit(card);
     login_username->setObjectName("loginUsername");
     login_password = new QLineEdit(card);
     login_password->setObjectName("loginPassword");
-    login_password->setEchoMode(QLineEdit::Password);
-
-    QFormLayout* form = new QFormLayout;
-    form->addRow("Username", login_username);
-    form->addRow("Password", login_password);
-    card_layout->addLayout(form);
+    login_username->setPlaceholderText("请输入账号");
+    login_password->setPlaceholderText("请输入密码");
+    card_layout->addWidget(new QLabel("账号", card));
+    card_layout->addWidget(login_username);
+    card_layout->addWidget(new QLabel("密码", card));
+    card_layout->addLayout(GradeUi::passwordRow(login_password));
 
     login_message = new QLabel(card);
     login_message->setObjectName("loginMessage");
     login_message->setWordWrap(true);
     card_layout->addWidget(login_message);
 
-    QPushButton* submit = new QPushButton("Sign in", card);
+    QPushButton* submit = new QPushButton("登 录", card);
     submit->setObjectName("signIn");
     card_layout->addWidget(submit);
     connect(submit, &QPushButton::clicked, this, &QtMenu::finishAction);
@@ -170,7 +155,7 @@ void QtMenu::buildWorkspace() {
     page->setSpacing(14);
 
     QHBoxLayout* header = new QHBoxLayout;
-    QLabel* name = new QLabel("Student Grade Manager", workspace);
+    QLabel* name = new QLabel("学生成绩管理系统", workspace);
     name->setObjectName("brand");
     identity = new QLabel(workspace);
     identity->setObjectName("identity");
@@ -184,7 +169,7 @@ void QtMenu::buildWorkspace() {
     panels->setSpacing(14);
     QFrame* navigation = new QFrame(workspace);
     navigation->setObjectName("navigation");
-    navigation->setFixedWidth(285);
+    navigation->setFixedWidth(222);
     QVBoxLayout* nav_layout = new QVBoxLayout(navigation);
     nav_layout->setContentsMargins(14, 16, 14, 14);
     menu_title = new QLabel(navigation);
@@ -192,9 +177,11 @@ void QtMenu::buildWorkspace() {
     menu_title->setWordWrap(true);
     nav_layout->addWidget(menu_title);
     menu_buttons = new QVBoxLayout;
-    menu_buttons->setSpacing(8);
+    menu_buttons->setSpacing(5);
     nav_layout->addLayout(menu_buttons);
     nav_layout->addStretch();
+    footer = new QVBoxLayout;
+    nav_layout->addLayout(footer);
     panels->addWidget(navigation);
 
     QFrame* result_card = new QFrame(workspace);
@@ -202,18 +189,30 @@ void QtMenu::buildWorkspace() {
     QVBoxLayout* result_layout = new QVBoxLayout(result_card);
     result_layout->setContentsMargins(17, 15, 17, 15);
     result_layout->setSpacing(10);
+    breadcrumb = new QLabel(result_card);
+    breadcrumb->setObjectName("breadcrumb");
+    result_layout->addWidget(breadcrumb);
     result_title = new QLabel(result_card);
+    result_title->setTextFormat(Qt::PlainText);
     result_title->setObjectName("resultTitle");
     result_layout->addWidget(result_title);
+
+    shortcuts = new QWidget(result_card);
+    auto* grid = new QGridLayout(shortcuts);
+    grid->setContentsMargins(0,8,0,0);
+    grid->setSpacing(10);
+    grid->setColumnStretch(0,1);
+    grid->setColumnStretch(1,1);
+    result_layout->addWidget(shortcuts);
 
     grade_overview = new QWidget(result_card);
     QHBoxLayout* grade_metrics = new QHBoxLayout(grade_overview);
     grade_metrics->setContentsMargins(0, 0, 0, 0);
     grade_metrics->setSpacing(9);
-    grade_total = addGradeMetric(grade_overview, grade_metrics, "Total score", "gradeTotal");
-    grade_average = addGradeMetric(grade_overview, grade_metrics, "Average", "gradeAverage");
-    grade_gpa = addGradeMetric(grade_overview, grade_metrics, "GPA", "gradeGpa");
-    grade_rank = addGradeMetric(grade_overview, grade_metrics, "Class rank", "gradeRank", "Total / average");
+    grade_total = addGradeMetric(grade_overview, grade_metrics, "总分", "gradeTotal");
+    grade_average = addGradeMetric(grade_overview, grade_metrics, "平均分", "gradeAverage");
+    grade_gpa = addGradeMetric(grade_overview, grade_metrics, "平均绩点", "gradeGpa");
+    grade_rank = addGradeMetric(grade_overview, grade_metrics, "班级排名", "gradeRank");
     result_layout->addWidget(grade_overview);
     grade_overview->hide();
 
@@ -223,21 +222,55 @@ void QtMenu::buildWorkspace() {
     result_text->setAcceptRichText(false);
     result_layout->addWidget(result_text, 1);
 
+    search_bar = new QWidget(result_card);
+    auto* tools = new QHBoxLayout(search_bar);
+    tools->setContentsMargins(0,0,0,0);
+    search = new QLineEdit(search_bar);
+    search->setObjectName("tableSearch");
+    search->setClearButtonEnabled(true);
+    search->setPlaceholderText("搜索当前表格…");
+    search->setMaximumWidth(300);
+    table_count = new QLabel(search_bar);
+    table_count->setObjectName("tableCount");
+    tools->addWidget(search);
+    tools->addStretch();
+    tools->addWidget(table_count);
+    result_layout->addWidget(search_bar);
     result_table = new QTableWidget(result_card);
+    connect(search, &QLineEdit::textChanged, this, [this](const QString& text) {
+        int visible = 0;
+        result_table->clearSelection();
+        for (int r=0; r<result_table->rowCount(); ++r) {
+            bool match = text.trimmed().isEmpty();
+            for (int c=0; !match && c<result_table->columnCount(); ++c) {
+                auto* cell = result_table->item(r,c);
+                match = cell && cell->text().contains(text.trimmed(), Qt::CaseInsensitive);
+            }
+            result_table->setRowHidden(r,!match);
+            visible += match;
+        }
+        table_count->setText(visible ? QString("显示 %1 / %2 条").arg(visible).arg(result_table->rowCount()) : "没有匹配的记录");
+    });
+    auto* copy = new QShortcut(QKeySequence::Copy, result_table);
+    copy->setContext(Qt::WidgetShortcut);
+    connect(copy, &QShortcut::activated, this, [this] {
+        auto* cell = result_table->currentItem();
+        if (cell && cell->isSelected()) QApplication::clipboard()->setText(cell->text());
+    });
     result_table->setObjectName("resultTable");
     result_table->setAlternatingRowColors(true);
     result_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     result_table->setSelectionBehavior(QAbstractItemView::SelectRows);
     result_table->setShowGrid(false);
     result_table->verticalHeader()->hide();
-    result_table->verticalHeader()->setDefaultSectionSize(35);
+    result_table->verticalHeader()->setDefaultSectionSize(40);
     result_table->horizontalHeader()->setMinimumSectionSize(95);
     result_table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
     result_layout->addWidget(result_table, 3);
 
     artifact_buttons = new QVBoxLayout;
     result_layout->addLayout(artifact_buttons);
-    result_layout->addStretch();
+    result_layout->addStretch(1);
     panels->addWidget(result_card, 1);
     page->addLayout(panels, 1);
     pages->addWidget(workspace);
@@ -249,7 +282,8 @@ bool QtMenu::readLogin(string& username,string& password,const string& message) 
     }
 
     pages->setCurrentWidget(login_page);
-    login_message->setText(QString::fromStdString(message));
+    login_page->findChild<QPushButton*>("passwordToggle")->setChecked(false);
+    login_message->setText(GradeUi::label(QString::fromStdString(message)));
     login_message->setVisible(!message.empty());
     login_password->clear();
     if (message.empty()) {
@@ -275,28 +309,90 @@ bool QtMenu::readMenu(const string& title,initializer_list<MenuOption> options,i
     }
 
     displayOutput();
-    menu_title->setText(QString::fromStdString(title));
-    result_title->setText(current_action.isEmpty() ? QString::fromStdString(title) : current_action);
+    const QString menu = GradeUi::label(QString::fromStdString(title));
+    const bool home = title == "Student menu" || title == "Teacher menu" || title == "Admin menu";
+    const bool empty = result_text->isHidden() && result_table->isHidden() && grade_overview->isHidden();
+    menu_title->setText(menu);
+    breadcrumb->setText(home ? "工作台   /   常用功能" : "工作台   /   " + menu);
+    result_title->setText(empty ? (home ? "欢迎回来，" + QString::fromStdString(session_user) : menu)
+                               : (current_action.isEmpty() || title == "Class ranking" ? menu : current_action));
+    result_title->setStyleSheet(home && empty
+        ? "QLabel { color:#183e7b; background:#eaf1ff; border-radius:10px; padding:14px 18px; }" : "");
     clearButtons(menu_buttons);
-
+    clearButtons(footer);
+    auto* grid = static_cast<QGridLayout*>(shortcuts->layout());
+    while (auto* item = grid->takeAt(0)) {
+        delete item->widget();
+        delete item;
+    }
+    shortcuts->setVisible(empty);
+    static const QHash<QString,QString> descriptions = {
+        {"Academic records","查看排名、模拟与导出成绩"},
+        {"Profile and account","个人资料、登录记录与密码"},
+        {"Student management","查看名单与维护学生资料"},
+        {"Grade management","管理课程成绩与录入记录"},
+        {"Class analysis and reports","排名、统计、图表与跟进"},
+        {"Change my password","更新当前教师账号的登录密码"},
+        {"Class management","添加班级或调整班级名称"},
+        {"Course management","维护课程信息与学分"},
+        {"Account management","密码重置与账号批量管理"},
+        {"Operation logs","查询、导出或清空操作记录"},
+        {"Backup and restore","创建快照或从备份恢复数据"}
+    };
+    int index = 0;
     for (const MenuOption& option : options) {
-        QString label = QString::fromStdString(option.label);
-        if (option.label == "Exit") {
-            label = "Sign out";
-        }
-
-        QPushButton* button = new QPushButton(label, workspace);
-        button->setObjectName(QString("menuOption%1").arg(option.number));
+        const QString key = QString::fromStdString(option.label);
+        const QString label = GradeUi::label(key);
+        const int number = option.number;
+        auto* button = new QPushButton("  " + label, workspace);
+        button->setIcon(GradeUi::icon(key));
+        button->setIconSize(QSize(19,19));
+        button->setObjectName(QString("menuOption%1").arg(number));
         button->setProperty("menuAction", true);
-        button->setCheckable(option.number != 0);
-        button->setChecked(option.number != 0 && label == current_action);
-        menu_buttons->addWidget(button);
-        int number = option.number;
-        connect(button, &QPushButton::clicked, this, [this, number, label]() {
+        button->setCheckable(number != 0);
+        button->setChecked(!empty && number != 0 && key == action_key);
+        (number == 0 ? footer : menu_buttons)->addWidget(button);
+        connect(button, &QPushButton::clicked, this, [this, number, key, label]() {
             selected_option = number;
+            action_key = number == 0 ? QString() : key;
             current_action = number == 0 ? QString() : label;
             finishAction();
         });
+        if (!empty || number == 0) continue;
+
+        // 快捷入口与侧栏共享同一点击路径，保留原有菜单编号和返回行为。
+        auto* tile = new QPushButton(shortcuts);
+        tile->setObjectName("shortcut");
+        tile->setAccessibleName(label);
+        tile->setCursor(Qt::PointingHandCursor);
+        tile->setMinimumHeight(options.size() > 6 ? 72 : home ? 88 : 68);
+        tile->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Preferred);
+        auto* row = new QHBoxLayout(tile);
+        row->setContentsMargins(15,9,14,9);
+        row->setSpacing(12);
+        auto* image = new QLabel(tile);
+        image->setPixmap(GradeUi::icon(key).pixmap(25,25));
+        row->addWidget(image);
+        auto* stack = new QVBoxLayout;
+        stack->setSpacing(4);
+        stack->setAlignment(Qt::AlignVCenter);
+        auto* caption = new QLabel(label,tile);
+        caption->setObjectName("tileTitle");
+        stack->addWidget(caption);
+        if (descriptions.contains(key)) {
+            auto* hint = new QLabel(descriptions.value(key),tile);
+            hint->setObjectName("subtle");
+            hint->setWordWrap(true);
+            stack->addWidget(hint);
+        }
+        row->addLayout(stack,1);
+        auto* arrow = new QLabel("›",tile);
+        arrow->setObjectName("arrow");
+        row->addWidget(arrow);
+        for (auto* child : tile->findChildren<QLabel*>()) child->setAttribute(Qt::WA_TransparentForMouseEvents);
+        grid->addWidget(tile,index/2,index%2);
+        ++index;
+        connect(tile, &QPushButton::clicked, button, &QPushButton::click);
     }
 
     if (!waitForAction()) {
@@ -306,6 +402,54 @@ bool QtMenu::readMenu(const string& title,initializer_list<MenuOption> options,i
     choice = selected_option;
     clearResult();
     return true;
+}
+
+// 下拉列表只提供提示，仍向原业务服务提交编号并由服务校验权限。
+static QComboBox* choicesFor(QWidget* parent, const QString& key, const QString& action,
+                             Role role, const string& username) {
+    DataStore store;
+    auto* box = new QComboBox(parent);
+    auto add = [box](const string& id, const string& name) {
+        QString value = QString::fromStdString(id);
+        box->addItem(value + "  ·  " + QString::fromStdString(name), value);
+    };
+    if (key.startsWith("Student ID") && action != "Add a student" && role != Role::Student) {
+        vector<Student> students;
+        string error;
+        const bool ok = role == Role::Teacher
+            ? TeacherService().getMyStudents(store,username,students,error)
+            : store.loadStudents("data/students.txt",students);
+        if (ok) for (const auto& s : students) add(s.student_id,s.name);
+    } else if ((key == "Class ID" || key == "New class ID") && action != "Add a class") {
+        vector<ClassInfo> classes;
+        vector<string> allowed;
+        if (role == Role::Teacher) store.loadTeacherClasses(username,allowed);
+        if (store.loadClasses(classes)) {
+            for (const auto& c : classes)
+                if (role == Role::Admin || find(allowed.begin(),allowed.end(),c.class_id) != allowed.end())
+                    add(c.class_id,c.class_name);
+        }
+    } else if (key.startsWith("Course ID") && action != "Add a course") {
+        vector<CourseInfo> courses;
+        if (store.loadCourses(courses))
+            for (const auto& c : courses) add(c.course_id,c.course_name);
+    } else if (key == "Gender" || key == "New gender") {
+        box->addItem("男","Male");
+        box->addItem("女","Female");
+    }
+    if (!box->count()) {
+        delete box;
+        return nullptr;
+    }
+    box->setEditable(true);
+    box->setInsertPolicy(QComboBox::NoInsert);
+    box->setCurrentIndex(-1);
+    box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    box->completer()->setCompletionMode(QCompleter::PopupCompletion);
+    box->completer()->setFilterMode(Qt::MatchContains);
+    box->completer()->setCaseSensitivity(Qt::CaseInsensitive);
+    box->lineEdit()->setPlaceholderText("输入关键词或展开选择");
+    return box;
 }
 
 bool QtMenu::readForm(initializer_list<InputField> fields) {
@@ -323,8 +467,13 @@ bool QtMenu::readForm(initializer_list<InputField> fields) {
     QDialog dialog(this);
     dialog.setObjectName("operationForm");
     dialog.setWindowTitle(current_action.isEmpty() ? menu_title->text() : current_action);
-    dialog.setMinimumWidth(460);
+    dialog.setMinimumWidth(482);
     QVBoxLayout dialog_layout(&dialog);
+    dialog_layout.setContentsMargins(24,20,24,20);
+    dialog_layout.setSpacing(16);
+    auto* title = new QLabel(dialog.windowTitle(),&dialog);
+    title->setObjectName("resultTitle");
+    dialog_layout.addWidget(title);
     if (!details.isEmpty()) {
         QLabel* hint = new QLabel(details.trimmed(), &dialog);
         hint->setWordWrap(true);
@@ -334,28 +483,40 @@ bool QtMenu::readForm(initializer_list<InputField> fields) {
 
     QFormLayout* form = new QFormLayout;
     dialog_layout.addLayout(form);
-    vector<QLineEdit*> inputs;
+    form->setSpacing(12);
+    form->setRowWrapPolicy(QFormLayout::WrapLongRows);
+    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    struct Editor { QLineEdit* edit; QComboBox* options; bool score; };
+    vector<Editor> inputs;
     int index = 0;
     for (const InputField& field : fields) {
-        QString label = QString::fromStdString(field.prompt).trimmed();
-        if (label.endsWith(':')) {
-            label.chop(1);
-        }
-        QLineEdit* edit = new QLineEdit(&dialog);
+        QString key = QString::fromStdString(field.prompt).trimmed();
+        if (key.endsWith(':')) key.chop(1);
+        const QString label = GradeUi::label(key);
+        auto* box = choicesFor(&dialog,key,action_key,session_role,session_user);
+        auto* edit = box ? box->lineEdit() : new QLineEdit(&dialog);
         edit->setObjectName(QString("formInput%1").arg(index++));
-        if (field.mode == InputMode::Password || field.mode == InputMode::PasswordToken) {
-            edit->setEchoMode(QLineEdit::Password);
+        bool score = key.endsWith("(0-100)");
+        if (score) edit->setPlaceholderText("0 至 100，可输入小数");
+        inputs.push_back({edit,box,score});
+        if (box) {
+            box->setAccessibleName(label);
+            form->addRow(label,box);
+            continue;
         }
-        inputs.push_back(edit);
+        if (field.mode == InputMode::Password || field.mode == InputMode::PasswordToken) {
+            form->addRow(label,GradeUi::passwordRow(edit));
+            continue;
+        }
 
         if (field.mode == InputMode::File) {
             QHBoxLayout* row = new QHBoxLayout;
             row->addWidget(edit, 1);
-            QPushButton* browse = new QPushButton("Browse...", &dialog);
+            QPushButton* browse = new QPushButton("浏览…", &dialog);
             row->addWidget(browse);
             form->addRow(label, row);
             connect(browse, &QPushButton::clicked, &dialog, [&dialog, edit]() {
-                QString filename = QFileDialog::getOpenFileName(&dialog, "Choose an input file");
+                QString filename = QFileDialog::getOpenFileName(&dialog, "选择文件");
                 if (!filename.isEmpty()) {
                     edit->setText(QDir::toNativeSeparators(filename));
                 }
@@ -366,11 +527,33 @@ bool QtMenu::readForm(initializer_list<InputField> fields) {
     }
 
     QDialogButtonBox buttons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    auto* warning = new QLabel(&dialog);
+    warning->setObjectName("validation");
+    warning->hide();
+    dialog_layout.addWidget(warning);
+    buttons.button(QDialogButtonBox::Ok)->setText("确定");
+    buttons.button(QDialogButtonBox::Ok)->setObjectName("primary");
+    buttons.button(QDialogButtonBox::Ok)->setStyleSheet("background:#245dd7; color:white; border-color:#245dd7;");
+    buttons.button(QDialogButtonBox::Cancel)->setText("取消");
     dialog_layout.addWidget(&buttons);
-    connect(&buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(&buttons, &QDialogButtonBox::accepted, &dialog, [&] {
+        for (const auto& input : inputs) {
+            if (!input.score) continue;
+            bool ok = false;
+            double value = input.edit->text().toDouble(&ok);
+            if (!ok || !isfinite(value) || value < 0 || value > 100) {
+                warning->setText("请输入 0 到 100 之间的成绩，可包含小数。");
+                warning->show();
+                input.edit->setFocus();
+                input.edit->selectAll();
+                return;
+            }
+        }
+        dialog.accept();
+    });
     connect(&buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     if (!inputs.empty()) {
-        inputs.front()->setFocus();
+        inputs.front().edit->setFocus();
     }
 
     if (dialog.exec() != QDialog::Accepted) {
@@ -379,7 +562,13 @@ bool QtMenu::readForm(initializer_list<InputField> fields) {
 
     size_t i = 0;
     for (const InputField& field : fields) {
-        field.value = inputs[i++]->text().toStdString();
+        const auto& input = inputs[i++];
+        QString value = input.edit->text();
+        if (input.options) {
+            const int match = input.options->findText(value);
+            if (match >= 0) value = input.options->itemData(match).toString();
+        }
+        field.value = value.toStdString();
     }
     return true;
 }
@@ -406,7 +595,8 @@ void QtMenu::showGradeOverview(const GradeOverview& overview) {
 
     QString total_rank = overview.total_rank > 0 ? QString::number(overview.total_rank) : QStringLiteral("—");
     QString average_rank = overview.average_rank > 0 ? QString::number(overview.average_rank) : QStringLiteral("—");
-    grade_rank->setText(total_rank + " / " + average_rank);
+    auto ordinal = [](const QString& value) { return value == "—" ? value : "第 " + value + " 名"; };
+    grade_rank->setText("总分  " + ordinal(total_rank) + "\n均分  " + ordinal(average_rank));
     grade_overview->show();
 }
 
@@ -424,7 +614,7 @@ void QtMenu::showTable(const vector<string>& columns,const vector<vector<string>
                                  | Qt::AlignVCenter;
         alignments.push_back(alignment);
 
-        QTableWidgetItem* header = new QTableWidgetItem(QString::fromStdString(heading));
+        QTableWidgetItem* header = new QTableWidgetItem(heading == "Name" && columns[0] != "Student ID" ? QString("名称") : GradeUi::label(QString::fromStdString(heading)));
         header->setTextAlignment(alignment);
         result_table->setHorizontalHeaderItem(static_cast<int>(col), header);
         result_table->horizontalHeader()->setSectionResizeMode(
@@ -437,19 +627,28 @@ void QtMenu::showTable(const vector<string>& columns,const vector<vector<string>
             cell->setTextAlignment(alignments[col]);
             if (columns[col] == "Status") {
                 styleGradeStatus(*cell);
+            } else if (columns[col] == "Score") {
+                bool valid = false;
+                const double score = cell->text().toDouble(&valid);
+                if (valid && score < 60) cell->setForeground(QColor("#ae342e"));
+            } else if (columns[col] == "Credits") {
+                cell->setText(GradeUi::label(cell->text()));
             }
+            cell->setToolTip(cell->text());
             result_table->setItem(static_cast<int>(row), static_cast<int>(col), cell);
         }
     }
+    search_bar->show();
+    table_count->setText(rows.empty() ? QString("暂无记录") : QString("共 %1 条").arg(rows.size()));
     result_table->show();
 }
 
 void QtMenu::showArtifact(const string& path) {
     QString absolute_path = QFileInfo(QString::fromStdString(path)).absoluteFilePath();
     bool directory = QFileInfo(absolute_path).isDir();
-    QString label = directory ? "Open folder" : "Open file";
+    QString label = directory ? "打开文件夹" : "打开文件";
     if (absolute_path.endsWith(".html", Qt::CaseInsensitive)) {
-        label = "Open chart in browser";
+        label = "在浏览器中查看图表";
     }
 
     QPushButton* button = new QPushButton(label, workspace);
@@ -458,7 +657,7 @@ void QtMenu::showArtifact(const string& path) {
     artifact_buttons->addWidget(button);
     connect(button, &QPushButton::clicked, this, [this, absolute_path]() {
         if (!QDesktopServices::openUrl(QUrl::fromLocalFile(absolute_path))) {
-            QMessageBox::warning(this, "Open file", "Could not open:\n" + absolute_path);
+            QMessageBox::warning(this, "打开文件", "无法打开文件\n" + absolute_path);
         }
     });
 }
@@ -467,16 +666,19 @@ void QtMenu::startSession(const string& username,Role role) {
     QString role_name;
     switch (role) {
         case Role::Student:
-            role_name = "Student";
+            role_name = "学生";
             break;
         case Role::Teacher:
-            role_name = "Teacher";
+            role_name = "教师";
             break;
         case Role::Admin:
-            role_name = "Administrator";
+            role_name = "管理员";
             break;
     }
 
+    session_user = username;
+    session_role = role;
+    action_key.clear();
     string login_warnings = messages.str();
     current_action.clear();
     clearResult();
@@ -486,15 +688,18 @@ void QtMenu::startSession(const string& username,Role role) {
 }
 
 void QtMenu::endSession() {
-    QString message = QString::fromStdString(messages.str());
+    QString message = GradeUi::message(QString::fromStdString(messages.str()).trimmed());
     if (!closed && !message.trimmed().isEmpty()) {
-        QMessageBox box(QMessageBox::Information, "Student Grade Manager", message, QMessageBox::Ok, this);
+        QMessageBox box(QMessageBox::Information, "学生成绩管理系统", message, QMessageBox::Ok, this);
         box.setTextFormat(Qt::PlainText);
+        box.button(QMessageBox::Ok)->setText("确定");
         box.exec();
     }
 
     clearResult();
     clearButtons(menu_buttons);
+    clearButtons(footer);
+    session_user.clear();
     identity->clear();
     current_action.clear();
 }
@@ -534,6 +739,9 @@ void QtMenu::clearResult() {
     messages.str("");
     messages.clear();
     grade_overview->hide();
+    shortcuts->hide();
+    search->clear();
+    search_bar->hide();
     result_text->clear();
     result_text->hide();
     result_table->clear();
@@ -547,31 +755,34 @@ QString QtMenu::displayOutput() {
     messages.str("");
     messages.clear();
     if (!text.isEmpty()) {
+        static const QRegularExpression error("^(Could not|Invalid|Cannot|Duplicate|Enter |Use |Only |Multiple |Fill |Old password|This |The |Grades changed)|not found|already |not assigned|must be|not in your");
+        static const QRegularExpression success("saved to |imported:|restored\\.| (added|disabled|deleted|updated|reset|changed|renamed|cleared)\\.");
+        const bool failed = error.match(text).hasMatch();
+        const bool ok = !failed && success.match(text).hasMatch();
+        result_text->setStyleSheet(failed ? "QTextEdit { background:#fff3f1; color:#982f2a; border-color:#f3cdca; }"
+            : ok ? "QTextEdit { background:#edf9f3; color:#116746; border-color:#c6e7d7; }" : "");
+        text = GradeUi::message(text);
         QString previous = result_text->toPlainText();
         result_text->setPlainText(previous.isEmpty() ? text : previous + "\n\n" + text);
+        // 简短反馈不占满页面，长日志仍允许滚动查看。
+        result_text->setMaximumHeight(result_text->document()->blockCount() == 1 ? 82 : QWIDGETSIZE_MAX);
         result_text->show();
     }
     return text;
 }
 
 bool QtMenu::confirm(const QString& prompt,const QString& details) {
-    QString question = prompt.trimmed();
-    int instruction = question.indexOf("Type yes");
-    if (instruction >= 0) {
-        QString action = question.mid(instruction + QString("Type yes to ").size()).trimmed();
-        if (action.endsWith(':')) {
-            action.chop(1);
-        }
-        question = question.left(instruction).trimmed();
-        if (question.isEmpty()) {
-            question = "Do you want to " + action + "?";
-        }
-    }
-
+    QString question = GradeUi::question(prompt);
+    if (prompt.startsWith("Type yes to clear")) question = "确认清空全部操作日志吗？清空后将记录本次操作。";
+    if (prompt.startsWith("Type yes to save")) question = "确认保存这次成绩修改吗？";
+    if (prompt.startsWith("Type yes to export")) question = "确认导出待关注学生名单吗？";
+    if (prompt.startsWith("Type yes to delete")) question = "确认删除所选课程吗？";
     QMessageBox box(QMessageBox::Question, current_action, question,
                     QMessageBox::Yes | QMessageBox::No, this);
     box.setObjectName("operationConfirmation");
     box.setTextFormat(Qt::PlainText);
+    box.button(QMessageBox::Yes)->setText("确认");
+    box.button(QMessageBox::No)->setText("取消");
     box.setDefaultButton(QMessageBox::No);
     if (!details.isEmpty()) {
         box.setInformativeText(details);
