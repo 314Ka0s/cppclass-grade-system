@@ -40,6 +40,17 @@ bool TeacherService::getMyStudents(const DataStore& store, const string& usernam
     return true;
 }
 
+static string toLowerAscii(string text) {
+
+    for (char& letter : text) {
+        if (letter >= 'A' && letter <= 'Z') {
+            letter = 'a' + (letter - 'A');
+        }
+    }
+
+    return text;
+}
+
 bool TeacherService::searchMyStudents(const DataStore& store, const string& username,const string& keyword,vector<Student>& matches,string& error_message) const {
 
     if (keyword.empty()) {
@@ -52,10 +63,15 @@ bool TeacherService::searchMyStudents(const DataStore& store, const string& user
         return false;
     }
 
+    const string lower_keyword = toLowerAscii(keyword);
+
     matches.clear();
     for (const Student& student : my_students) {
-        if (student.name.find(keyword) != string::npos ||
-            student.student_id.find(keyword) != string::npos) {
+        const string lower_name = toLowerAscii(student.name);
+        const string lower_id = toLowerAscii(student.student_id);
+
+        if (lower_name.find(lower_keyword) != string::npos ||
+            lower_id.find(lower_keyword) != string::npos) {
             matches.push_back(student);//姓名或学号包含关键字时，将学生加入结果
         }
     }
