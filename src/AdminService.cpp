@@ -583,12 +583,7 @@ bool AdminService::addAccountsFromFile(const DataStore& store, const string& fil
     return true;
 }
 
-bool AdminService::deleteAccountsFromFile(const DataStore& store, const string& filename,string& error_message) const {
-    vector<string> usernames;
-    if (!store.loadAccountUsernames(filename, usernames)) {
-        error_message = "Could not read the username list. Use one username per line.";
-        return false;
-    }
+static bool deleteAccounts(const DataStore& store, const vector<string>& usernames,string& error_message) {
 
     vector<Account> accounts;
     if (!store.loadAccounts("data/accounts.txt", accounts)) {
@@ -638,6 +633,20 @@ bool AdminService::deleteAccountsFromFile(const DataStore& store, const string& 
         return false;
     }
     return true;
+}
+
+bool AdminService::deleteAccount(const DataStore& store, const string& username,string& error_message) const {
+    return deleteAccounts(store, {username}, error_message);
+}
+
+bool AdminService::deleteAccountsFromFile(const DataStore& store, const string& filename,string& error_message) const {
+    vector<string> usernames;
+    if (!store.loadAccountUsernames(filename, usernames)) {
+        error_message = "Could not read the username list. Use one username per line.";
+        return false;
+    }
+
+    return deleteAccounts(store, usernames, error_message);
 }
 
 bool AdminService::disableAccountsFromFile(const DataStore& store, const string& filename,string& error_message) const {

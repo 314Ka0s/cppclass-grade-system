@@ -1932,6 +1932,7 @@ private:
             cout << "4. Delete accounts from file\n";
             cout << "5. Disable accounts from file\n";
             cout << "6. Add an account\n";
+            cout << "7. Delete an account\n";
             cout << "0. Back to admin menu\n";
             cout << "Choice: ";
 
@@ -2161,6 +2162,40 @@ private:
                     if (service.addAccount(store, account, error_message)) {
                         cout << "Account added." << endl;
                         logOperation(store, actor, Role::Admin, "ADD_ACCOUNT", "target=" + account.username);
+                    } else {
+                        cout << error_message << endl;
+                    }
+                    break;
+                }
+
+                case 7: {
+                    string username;
+                    string confirmation;
+                    string error_message;
+
+                    cin.ignore(numeric_limits<streamsize>::max(), '\n');
+                    cout << "Username to delete: ";
+                    if (!getline(cin, username)) {
+                        return;
+                    }
+                    if (username.empty()) {
+                        cout << "Enter a username." << endl;
+                        break;
+                    }
+
+                    cout << "Delete " << username << "? Type yes to confirm: ";
+                    if (!getline(cin, confirmation)) {
+                        return;
+                    }
+                    if (confirmation != "yes") {
+                        cout << "Account deletion cancelled." << endl;
+                        break;
+                    }
+
+                    AdminService service;
+                    if (service.deleteAccount(store, username, error_message)) {
+                        cout << "Account deleted." << endl;
+                        logOperation(store, actor, Role::Admin, "DELETE_ACCOUNT", "target=" + username);
                     } else {
                         cout << error_message << endl;
                     }
