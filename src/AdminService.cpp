@@ -507,6 +507,45 @@ bool AdminService::resetPassword(const DataStore& store, const string& username,
     return true;
 }
 
+bool AdminService::addAccount(const DataStore& store, const Account& new_account,string& error_message) const {
+
+    const string whitespace = " \t\r\n\v\f";
+    if (new_account.username.empty() ||
+        new_account.username.find_first_of(whitespace) != string::npos) {
+        error_message = "Use a non-empty username without spaces.";
+        return false;
+    }
+    if (new_account.password.empty() ||
+        new_account.password.find_first_of(whitespace) != string::npos) {
+        error_message = "Use a non-empty password without spaces.";
+        return false;
+    }
+    if (new_account.role != Role::Student && new_account.role != Role::Teacher) {
+        error_message = "Only student and teacher accounts can be added.";
+        return false;
+    }
+
+    vector<Account> accounts;
+    if (!store.loadAccounts("data/accounts.txt", accounts)) {
+        error_message = "Could not load current accounts.";
+        return false;
+    }
+
+    for (const Account& account : accounts) {
+        if (account.username == new_account.username) {
+            error_message = "Duplicate username: " + new_account.username;
+            return false;
+        }
+    }
+
+    accounts.push_back(new_account);
+    if (!store.saveAccounts(accounts)) {
+        error_message = "Could not save accounts.";
+        return false;
+    }
+    return true;
+}
+
 bool AdminService::addAccountsFromFile(const DataStore& store, const string& filename,string& error_message) const {
 
     vector<Account> new_accounts;

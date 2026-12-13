@@ -18,6 +18,7 @@ public:
 
     bool disableAccount(const DataStore& store, const std::string& username,std::string& error_message) const;//禁用账号
     bool resetPassword(const DataStore& store, const std::string& username,const std::string& new_password,std::string& error_message) const;//重置密码
+    bool addAccount(const DataStore& store, const Account& new_account,std::string& error_message) const;//新增单个账号
     bool addAccountsFromFile(const DataStore& store, const std::string& filename,std::string& error_message) const;//从文件批量添加账号
     bool deleteAccountsFromFile(const DataStore& store, const std::string& filename,std::string& error_message) const;//从文件批量删除账号
     bool disableAccountsFromFile(const DataStore& store, const std::string& filename,std::string& error_message) const;//从文件批量禁用账号

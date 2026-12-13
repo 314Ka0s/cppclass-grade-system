@@ -1931,6 +1931,7 @@ private:
             cout << "3. Add accounts from file\n";
             cout << "4. Delete accounts from file\n";
             cout << "5. Disable accounts from file\n";
+            cout << "6. Add an account\n";
             cout << "0. Back to admin menu\n";
             cout << "Choice: ";
 
@@ -2112,6 +2113,54 @@ private:
                     if (service.disableAccountsFromFile(store, filename, error_message)) {
                         cout << "Accounts disabled." << endl;
                         logOperation(store, actor, Role::Admin, "DISABLE_ACCOUNTS", "Account list processed");
+                    } else {
+                        cout << error_message << endl;
+                    }
+                    break;
+                }
+
+                case 6: {
+                    Account account{};
+                    string role_choice;
+                    string confirmation;
+                    string error_message;
+
+                    cin.ignore(numeric_limits<streamsize>::max(), '\n');
+                    cout << "Username: ";
+                    if (!getline(cin, account.username)) {
+                        return;
+                    }
+                    cout << "Initial password (no spaces): ";
+                    if (!getline(cin, account.password)) {
+                        return;
+                    }
+                    cout << "Role (1. Student  2. Teacher): ";
+                    if (!getline(cin, role_choice)) {
+                        return;
+                    }
+
+                    if (role_choice == "1") {
+                        account.role = Role::Student;
+                    } else if (role_choice == "2") {
+                        account.role = Role::Teacher;
+                    } else {
+                        cout << "Invalid role choice." << endl;
+                        break;
+                    }
+
+                    cout << "Add account " << account.username << "? Type yes to confirm: ";
+                    if (!getline(cin, confirmation)) {
+                        return;
+                    }
+                    if (confirmation != "yes") {
+                        cout << "Account creation cancelled." << endl;
+                        break;
+                    }
+
+                    AdminService service;
+                    if (service.addAccount(store, account, error_message)) {
+                        cout << "Account added." << endl;
+                        logOperation(store, actor, Role::Admin, "ADD_ACCOUNT", "target=" + account.username);
                     } else {
                         cout << error_message << endl;
                     }
