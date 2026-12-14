@@ -11,7 +11,8 @@ enum class InputMode {
     Password,
     PasswordToken,
     File,
-    Confirm
+    Confirm,
+    AccountRole
 };
 
 struct InputField {

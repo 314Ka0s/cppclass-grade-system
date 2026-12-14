@@ -73,6 +73,8 @@ inline QString label(const QString& key) {
         {"Delete a grade", "删除成绩"},
         {"Disable an account", "禁用账号"},
         {"Reset a password", "重置密码"},
+        {"Add an account", "新增单个账号"},
+        {"Delete an account", "删除单个账号"},
         {"Add accounts from file", "批量添加账号"},
         {"Delete accounts from file", "批量删除账号"},
         {"Disable accounts from file", "批量禁用账号"},
@@ -111,6 +113,15 @@ inline QString label(const QString& key) {
         {"Score (0-100)", "成绩（0–100）"},
         {"New score (0-100)", "新成绩（0–100）"},
         {"Trial score (0-100)", "模拟成绩（0–100）"},
+        {"New username", "新账号"},
+        {"Initial password (no spaces)", "初始密码（不含空格）"},
+        {"Account role", "账号角色"},
+        {"Username to delete", "待删除账号"},
+        {"Account added.", "账号已新增。"},
+        {"Account deleted.", "账号已删除。"},
+        {"Account creation cancelled.", "已取消新增账号。"},
+        {"Choose a student or teacher role.", "请选择学生或教师角色。"},
+        {"Use a non-empty username without spaces.", "账号不能为空或包含空格。"},
         {"Username to disable", "待禁用账号"},
         {"Username to reset", "待重置账号"},
         {"New password (no spaces)", "新密码（不含空格）"},
@@ -342,13 +353,17 @@ inline QString message(const QString& text) {
 }
 
 inline QString question(QString prompt) {
-    prompt = prompt.section("Type yes", 0, 0).trimmed();
+    const auto marker = prompt.lastIndexOf("Type yes");
+    if (marker >= 0) prompt.truncate(marker);
+    prompt = prompt.trimmed();
     if (prompt.endsWith('?')) prompt.chop(1);
     if (prompt.startsWith("Restoring")) return "恢复将覆盖当前系统数据，确认继续吗？";
     const QStringList actions = {"Delete accounts listed in ", "Disable accounts listed in ",
-        "Import accounts from ", "Reset password for ", "Delete grade for ", "Delete ", "Disable "};
+        "Import accounts from ", "Reset password for ", "Delete grade for ",
+        "Add account ", "Delete account ", "Delete ", "Disable "};
     const QStringList verbs = {"批量删除文件中的账号", "批量禁用文件中的账号",
-        "从文件导入账号", "重置该账号的密码", "删除这条成绩", "删除", "禁用账号"};
+        "从文件导入账号", "重置该账号的密码", "删除这条成绩",
+        "新增账号", "删除账号", "删除", "禁用账号"};
     for (int i = 0; i < actions.size(); ++i) {
         if (!prompt.startsWith(actions[i])) continue;
         QString target = prompt.mid(actions[i].size());

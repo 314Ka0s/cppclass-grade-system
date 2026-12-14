@@ -493,6 +493,18 @@ bool QtMenu::readForm(initializer_list<InputField> fields) {
         QString key = QString::fromStdString(field.prompt).trimmed();
         if (key.endsWith(':')) key.chop(1);
         const QString label = GradeUi::label(key);
+        if (field.mode == InputMode::AccountRole) {
+            auto* role_box = new QComboBox(&dialog);
+            role_box->setObjectName("accountRole");
+            role_box->setAccessibleName(label);
+            role_box->setPlaceholderText("请选择角色");
+            role_box->addItem("学生", "student");
+            role_box->addItem("教师", "teacher");
+            role_box->setCurrentIndex(-1);
+            inputs.push_back({nullptr, role_box, false});
+            form->addRow(label, role_box);
+            continue;
+        }
         auto* box = choicesFor(&dialog,key,action_key,session_role,session_user);
         auto* edit = box ? box->lineEdit() : new QLineEdit(&dialog);
         edit->setObjectName(QString("formInput%1").arg(index++));
@@ -538,6 +550,12 @@ bool QtMenu::readForm(initializer_list<InputField> fields) {
     dialog_layout.addWidget(&buttons);
     connect(&buttons, &QDialogButtonBox::accepted, &dialog, [&] {
         for (const auto& input : inputs) {
+            if (!input.edit && input.options->currentIndex() < 0) {
+                warning->setText("请选择学生或教师角色。");
+                warning->show();
+                input.options->setFocus();
+                return;
+            }
             if (!input.score) continue;
             bool ok = false;
             double value = input.edit->text().toDouble(&ok);
@@ -553,7 +571,8 @@ bool QtMenu::readForm(initializer_list<InputField> fields) {
     });
     connect(&buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     if (!inputs.empty()) {
-        inputs.front().edit->setFocus();
+        if (inputs.front().edit) inputs.front().edit->setFocus();
+        else inputs.front().options->setFocus();
     }
 
     if (dialog.exec() != QDialog::Accepted) {
@@ -563,6 +582,10 @@ bool QtMenu::readForm(initializer_list<InputField> fields) {
     size_t i = 0;
     for (const InputField& field : fields) {
         const auto& input = inputs[i++];
+        if (!input.edit) {
+            field.value = input.options->currentData().toString().toStdString();
+            continue;
+        }
         QString value = input.edit->text();
         if (input.options) {
             const int match = input.options->findText(value);
