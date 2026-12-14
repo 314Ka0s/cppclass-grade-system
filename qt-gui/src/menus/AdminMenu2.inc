@@ -155,6 +155,8 @@
                 {3, "Add accounts from file"},
                 {4, "Delete accounts from file"},
                 {5, "Disable accounts from file"},
+                {6, "Add an account"},
+                {7, "Delete an account"},
                 {0, "Back to admin menu"}
             }, choice)) {
                 return;
@@ -322,6 +324,74 @@
                     if (service.disableAccountsFromFile(store, filename, error_message)) {
                         out << "Accounts disabled." << endl;
                         logOperation(store, actor, Role::Admin, "DISABLE_ACCOUNTS", "Account list processed");
+                    } else {
+                        out << error_message << endl;
+                    }
+                    break;
+                }
+
+                case 6: {
+                    Account account{};
+                    string role_choice;
+                    string confirmation;
+                    string error_message;
+
+                    ui.discardLine();
+                    if (!ui.readForm({
+                        {"New username: ", account.username},
+                        {"Initial password (no spaces): ", account.password, InputMode::Password},
+                        {"Account role: ", role_choice, InputMode::AccountRole}
+                    })) {
+                        break;
+                    }
+                    if (role_choice == "student") {
+                        account.role = Role::Student;
+                    } else if (role_choice == "teacher") {
+                        account.role = Role::Teacher;
+                    } else {
+                        out << "Choose a student or teacher role." << endl;
+                        break;
+                    }
+
+                    if (!ui.readInput("Add account " + account.username + "? Type yes to confirm: ",
+                                      confirmation, InputMode::Confirm) || confirmation != "yes") {
+                        out << "Account creation cancelled." << endl;
+                        break;
+                    }
+
+                    AdminService service;
+                    if (service.addAccount(store, account, error_message)) {
+                        out << "Account added." << endl;
+                        logOperation(store, actor, Role::Admin, "ADD_ACCOUNT", "target=" + account.username);
+                    } else {
+                        out << error_message << endl;
+                    }
+                    break;
+                }
+
+                case 7: {
+                    string username;
+                    string confirmation;
+                    string error_message;
+
+                    ui.discardLine();
+                    if (!ui.readInput("Username to delete: ", username)) {
+                        break;
+                    }
+                    if (username.empty()) {
+                        out << "Enter a username." << endl;
+                        break;
+                    }
+                    if (!ui.readInput("Delete account " + username + "? Type yes to confirm: ",
+                                      confirmation, InputMode::Confirm) || confirmation != "yes") {
+                        out << "Account deletion cancelled." << endl;
+                        break;
+                    }
+
+                    AdminService service;
+                    if (service.deleteAccount(store, username, error_message)) {
+                        out << "Account deleted." << endl;
+                        logOperation(store, actor, Role::Admin, "DELETE_ACCOUNT", "target=" + username);
                     } else {
                         out << error_message << endl;
                     }
